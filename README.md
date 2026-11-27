@@ -147,4 +147,7 @@ Variables de entorno (ver [`.env.example`](.env.example)):
 
 ## 📄 Licencia
 
-MIT
+MIT — Copyright (c) 2026 Mario Alvarez Fernandez.
+
+El texto íntegro está en [`LICENSE`](LICENSE). Software libre y gratuito,
+distribuido SIN GARANTÍA.
