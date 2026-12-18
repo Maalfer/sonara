@@ -3,6 +3,49 @@
 Formato basado en [Keep a Changelog](https://keepachangelog.com/es-ES/1.0.0/).
 Versionado semántico ([SemVer](https://semver.org/lang/es/)): `MAJOR.MINOR.PATCH`.
 
+## [1.3.0] — 2026-12-18
+
+Enfocada en la experiencia de escucha y en que la PWA funcione de verdad
+(offline, pantalla de bloqueo, instalación) en iOS y Android.
+
+### Añadido
+- **Estado de reproducción en la pantalla de bloqueo** (Media Session
+  `setPositionState`): la barra de progreso de iOS/Android y los controles
+  Bluetooth ya muestran el tiempo actual y la duración real de la canción.
+- **Seek ±10 s desde la pantalla de bloqueo** (handlers `seekbackward`,
+  `seekforward` y `stop` de Media Session).
+- **Carátula multi-tamaño** en la pantalla de bloqueo: se ofrecen las variantes
+  de la miniatura de YouTube (320/480/640/1280) y el sistema escoge la ideal.
+- **Indicador de buffering**: spinner sobre el botón de play (mini y pantalla
+  completa) mientras el stream carga o se corta, en vez de nada.
+- **Precarga de la siguiente canción**: cuando quedan <25 s, el service worker
+  descarga en segundo plano la siguiente de la cola, así el cambio suena al
+  instante sin esperar al stream.
+- **PWA usable offline**: el service worker cachea el app shell (HTML de "/")
+  con red-primero y las carátulas de YouTube; sin conexión, la app instalada
+  abre y puede reproducir las canciones ya escuchadas.
+- **Tope LRU de 150 canciones** en la caché de audio del service worker
+  (`X-Cached-At`): sin límite, la cuota por origen de iOS Safari se agota y la
+  PWA deja de almacenar silenciosamente.
+- **Botón "Instalar app"** en el menú lateral para Android/Chromium vía
+  `beforeinstallprompt` (en iOS se oculta; ahí se instala con "Añadir a
+  pantalla de inicio").
+- **Screenshots en el manifest** (`form_factor: narrow`): el diálogo de
+  instalación de Android ahora muestra capturas de la app.
+- Aviso visual cuando no se puede cargar una canción (toast de error).
+
+### Cambiado
+- El endpoint `/api/stream/{id}` sirve el MP3 **por trozos de 64 KB**
+  (`StreamingResponse`) en vez de leer el fichero completo en memoria: con
+  varios usuarios escuchando música a la vez, el consumo de RAM por petición
+  pasa de los MB del fichero a 64 KB.
+- Iconos del manifest con `purpose` separados (`any` y `maskable` en entradas
+  distintas, práctica recomendada por Android) y añadidos
+  `display_override`, `orientation` y `categories`.
+- El reproductor a pantalla completa respeta las cuatro zonas seguras
+  (`safe-area-inset-*`): notch, Dynamic Island y home indicator también en la
+  vista de reproducción.
+
 ## [1.2.1] — 2026-10-03
 
 Pequeñas incongruencias que quedaron tras mover el panel de administración

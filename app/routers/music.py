@@ -9,6 +9,7 @@ from fastapi.responses import JSONResponse, Response
 from pydantic import BaseModel
 from sqlalchemy import or_, select
 from sqlalchemy.orm import Session
+from starlette.responses import StreamingResponse
 
 from .. import config
 from ..database import get_db
@@ -142,6 +143,21 @@ class DownloadRequest(BaseModel):
 
 RANGE_RE = re.compile(r"bytes=(\d*)-(\d*)")
 
+STREAM_CHUNK = 64 * 1024
+
+
+def _iter_file(path: Path, start: int, end: int, chunk_size: int = STREAM_CHUNK):
+    """Lee el fichero por trozos: nunca carga un MP3 entero en memoria."""
+    with open(path, "rb") as f:
+        f.seek(start)
+        remaining = end - start + 1
+        while remaining > 0:
+            data = f.read(min(chunk_size, remaining))
+            if not data:
+                break
+            remaining -= len(data)
+            yield data
+
 
 @router.get("/api/stream/{song_id}", name="stream")
 def stream(
@@ -169,13 +185,13 @@ def stream(
             end = int(end_s) if end_s else file_size - 1
             end = min(end, file_size - 1)
             if start > end or start >= file_size:
-                return Response(status_code=416, headers={"Content-Range": f"bytes */{file_size}"})
+                return Response(
+                    status_code=416,
+                    headers={"Content-Range": f"bytes */{file_size}", "Accept-Ranges": "bytes"},
+                )
             length = end - start + 1
-            with open(path, "rb") as f:
-                f.seek(start)
-                data = f.read(length)
-            return Response(
-                content=data,
+            return StreamingResponse(
+                _iter_file(path, start, end),
                 status_code=206,
                 media_type="audio/mpeg",
                 headers={
@@ -185,10 +201,8 @@ def stream(
                 },
             )
 
-    with open(path, "rb") as f:
-        data = f.read()
-    return Response(
-        content=data,
+    return StreamingResponse(
+        _iter_file(path, 0, file_size - 1),
         media_type="audio/mpeg",
         headers={"Accept-Ranges": "bytes", "Content-Length": str(file_size)},
     )

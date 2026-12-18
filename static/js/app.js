@@ -776,10 +776,40 @@ const Sidebar = {
   },
 };
 
+/* Instalación PWA (Android/Chromium): con beforeinstallprompt mostramos un
+ * botón propio en el sidebar; en iOS no existe ese evento y el usuario usa
+ * "Añadir a pantalla de inicio", así que el botón permanece oculto. */
+const Install = {
+  deferred: null,
+  init() {
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      this.deferred = e;
+      const btn = document.getElementById('btn-install');
+      if (btn) btn.classList.remove('hidden');
+    });
+    const btn = document.getElementById('btn-install');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      if (!this.deferred) return;
+      this.deferred.prompt();
+      const choice = await this.deferred.userChoice;
+      if (choice && choice.outcome === 'accepted') Toast.show('¡Sonara instalada!', 'success', 2500);
+      this.deferred = null;
+      btn.classList.add('hidden');
+    });
+    window.addEventListener('appinstalled', () => {
+      const b = document.getElementById('btn-install');
+      if (b) b.classList.add('hidden');
+    });
+  },
+};
+
 document.addEventListener('DOMContentLoaded', () => {
   Theme.init();
   Confirm.init();
   Sidebar.init();
+  Install.init();
   Library.init(window.INITIAL_SONGS);
   AddModal.init();
 });

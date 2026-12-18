@@ -33,6 +33,7 @@ const Player = {
   repeatMode: 'off', // off | all | one
   isSeeking: false,
   _pendingSeek: null,
+  _prefetched: new Set(),
   _initialized: false,
 
   init() {
@@ -59,6 +60,8 @@ const Player = {
       if (!this._lastTimeSave || now - this._lastTimeSave > 900) {
         this._lastTimeSave = now;
         try { localStorage.setItem('sn_time', a.currentTime || 0); } catch (_) {}
+        this._updatePositionState();
+        this._maybePrefetchNext();
       }
     });
     a.addEventListener('play', () => { this.setPlayIcon(true); try { localStorage.setItem('sn_paused', '0'); } catch (_) {} });
@@ -69,10 +72,18 @@ const Player = {
         try { a.currentTime = Math.min(this._pendingSeek, a.duration || this._pendingSeek); } catch (_) {}
         this._pendingSeek = null;
       }
+      this._updatePositionState();
       const pct = a.duration ? (a.currentTime / a.duration) * 100 : 0;
       this.updateSeekUI(pct, a.currentTime, a.duration);
     });
-    a.addEventListener('error', (e) => console.warn('Audio error', e));
+    // Buffering: spinner mientras el stream se carga o se corta a mitad de canción.
+    ['waiting', 'stalled', 'loadstart'].forEach((ev) => a.addEventListener(ev, () => this.setBuffering(true)));
+    ['playing', 'canplay', 'seeked', 'pause'].forEach((ev) => a.addEventListener(ev, () => this.setBuffering(false)));
+    a.addEventListener('seeked', () => this._updatePositionState());
+    a.addEventListener('error', () => {
+      this.setBuffering(false);
+      if (this.audio.src && window.Toast) window.Toast.show('No se pudo cargar la canción. Comprueba tu conexión.', 'error');
+    });
   },
 
   bindControls() {
@@ -297,13 +308,82 @@ const Player = {
     navigator.mediaSession.metadata = new MediaMetadata({
       title: song.title || 'Unknown',
       artist: song.artist || 'Unknown',
-      artwork: song.thumbnail ? [{ src: song.thumbnail, sizes: '480x360', type: 'image/jpeg' }] : [],
+      album: song.album || '',
+      artwork: this._artworkFor(song),
     });
-    navigator.mediaSession.setActionHandler('play', () => this.audio.play().catch(() => {}));
-    navigator.mediaSession.setActionHandler('pause', () => this.audio.pause());
-    navigator.mediaSession.setActionHandler('nexttrack', () => this.advance(1));
-    navigator.mediaSession.setActionHandler('previoustrack', () => this.advance(-1));
-    navigator.mediaSession.setActionHandler('seekto', (d) => { if (d.seekTime != null) this.audio.currentTime = d.seekTime; });
+    // Cada handler protegido: algunos navegadores lanzan excepción si la
+    // acción no está soportada (p. ej. seekbackward en versiones antiguas).
+    const set = (name, fn) => { try { navigator.mediaSession.setActionHandler(name, fn); } catch (_) {} };
+    set('play', () => this.audio.play().catch(() => {}));
+    set('pause', () => this.audio.pause());
+    set('nexttrack', () => this.advance(1));
+    set('previoustrack', () => this.advance(-1));
+    set('seekto', (d) => { if (d.seekTime != null) this.audio.currentTime = d.seekTime; });
+    set('seekbackward', (d) => { this.audio.currentTime = Math.max(0, this.audio.currentTime - (d.seekOffset || 10)); });
+    set('seekforward', (d) => {
+      const max = this.audio.duration || Number.MAX_SAFE_INTEGER;
+      this.audio.currentTime = Math.min(max, this.audio.currentTime + (d.seekOffset || 10));
+    });
+    set('stop', () => { this.audio.pause(); this.audio.currentTime = 0; });
+  },
+
+  /** Carátula de YouTube en varios tamaños: iOS/Android escogen el ideal para la pantalla de bloqueo. */
+  _artworkFor(song) {
+    const m = (song.thumbnail || '').match(/https:\/\/i\.ytimg\.com\/vi\/([^/]+)\//);
+    if (!m) {
+      return song.thumbnail ? [{ src: song.thumbnail, sizes: '480x360', type: 'image/jpeg' }] : [];
+    }
+    const base = `https://i.ytimg.com/vi/${m[1]}`;
+    return [
+      { src: `${base}/mqdefault.jpg`, sizes: '320x180', type: 'image/jpeg' },
+      { src: `${base}/hqdefault.jpg`, sizes: '480x360', type: 'image/jpeg' },
+      { src: `${base}/sddefault.jpg`, sizes: '640x480', type: 'image/jpeg' },
+      { src: `${base}/maxresdefault.jpg`, sizes: '1280x720', type: 'image/jpeg' },
+    ];
+  },
+
+  /**
+   * Sincroniza la posición con el sistema operativo: sin esto, la barra de
+   * progreso de la pantalla de bloqueo (iOS/Android) y los controles
+   * Bluetooth se quedan sin tiempo actual/duración.
+   */
+  _updatePositionState() {
+    if (!('mediaSession' in navigator) || !navigator.mediaSession.setPositionState) return;
+    const d = this.audio.duration;
+    if (!isFinite(d) || !d) return;
+    try {
+      navigator.mediaSession.setPositionState({
+        duration: d,
+        playbackRate: this.audio.playbackRate,
+        position: Math.min(this.audio.currentTime, d),
+      });
+    } catch (_) {}
+  },
+
+  setBuffering(on) {
+    ['buf-mini', 'buf-full'].forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) el.classList.toggle('hidden', !on);
+    });
+  },
+
+  /**
+   * Precarga la siguiente canción de la cola cuando quedan <25 s: la petición
+   * pasa por el service worker, que deja el MP3 completo en su caché, así el
+   * cambio de canción empieza a sonar al instante (sin esperar al stream).
+   */
+  _maybePrefetchNext() {
+    if (!navigator.onLine || !this.audio.duration) return;
+    if (this.audio.duration - this.audio.currentTime > 25) return;
+    let nextPos = this.orderPos + 1;
+    if (nextPos >= this.order.length) {
+      if (this.repeatMode !== 'all') return;
+      nextPos = 0;
+    }
+    const next = this.queue[this.order[nextPos]];
+    if (!next || this._prefetched.has(next.id)) return;
+    this._prefetched.add(next.id);
+    fetch(`/api/stream/${next.id}`, { cache: 'no-store' }).catch(() => {});
   },
 
   saveState() {

@@ -18,9 +18,9 @@
 
 - **Descarga automática** desde YouTube con [yt-dlp](https://github.com/yt-dlp/yt-dlp) + `ffmpeg` (audio MP3 192 kbps).
 - **Biblioteca por usuario** con búsqueda, favoritos, ordenación y contadores de reproducciones.
-- **Reproductor web** con cola, modo aleatorio, repetición, *seek* con soporte de `Range` HTTP y vista *now playing* a pantalla completa.
+- **Reproductor web** con cola, modo aleatorio, repetición, *seek* con soporte de `Range` HTTP y vista *now playing* a pantalla completa. Precarga de la siguiente canción e indicador de buffering.
 - **Panel de administración** para crear usuarios, asignar roles, banear y resetear contraseñas.
-- **PWA instalable** con service worker que cachea el audio reproducido para uso offline.
+- **PWA instalable** en iOS y Android: abre offline (app shell + audio cacheado), controles y progreso en la pantalla de bloqueo, artwork multi-tamaño, caché de audio con límite LRU y botón de instalación en Android.
 - **Diseño oscuro, responsive**, sin dependencias de UI externas.
 
 ## 🛠 Stack

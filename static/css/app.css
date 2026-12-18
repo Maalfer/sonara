@@ -371,8 +371,16 @@ textarea { width: 100%; resize: vertical; margin-bottom: 14px; }
 .player-artist { font-size: 0.78rem; color: var(--text-dim); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 .player-controls { display: flex; align-items: center; gap: 4px; margin: 0 auto; }
-.play-btn { width: 46px; height: 46px; background: var(--accent-grad); color: #fff; box-shadow: 0 2px 10px rgba(138, 92, 255, 0.35); }
+.play-btn { width: 46px; height: 46px; background: var(--accent-grad); color: #fff; box-shadow: 0 2px 10px rgba(138, 92, 255, 0.35); position: relative; }
 .play-btn:hover { opacity: 0.88; }
+
+/* Spinner sobre el botón de play mientras el audio está bufferizando */
+.buffer-spinner { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; }
+.buffer-spinner::after {
+  content: ''; width: 20px; height: 20px; border-radius: 50%;
+  border: 2px solid rgba(255, 255, 255, 0.35); border-top-color: #fff;
+  animation: spin 0.7s linear infinite;
+}
 
 .player-volume { display: none; align-items: center; gap: 8px; width: 150px; justify-content: flex-end; }
 @media (min-width: 860px) { .player-volume { display: flex; } }
@@ -388,7 +396,10 @@ textarea { width: 100%; resize: vertical; margin-bottom: 14px; }
 .player-fullscreen {
   position: fixed; inset: 0; z-index: 60; background: var(--bg);
   display: flex; flex-direction: column; align-items: center; justify-content: center;
-  gap: 14px; padding: 40px 24px; animation: fade-in .18s ease;
+  gap: 14px; animation: fade-in .18s ease;
+  /* En iOS la PWA corre bajo la status bar (black-translucent): respetamos
+     notch y home indicator en las cuatro direcciones. */
+  padding: calc(28px + env(safe-area-inset-top, 0px)) calc(24px + env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) calc(24px + env(safe-area-inset-left, 0px));
 }
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
 .pf-close { position: absolute; top: calc(20px + env(safe-area-inset-top, 0px)); right: calc(20px + env(safe-area-inset-right, 0px)); }
